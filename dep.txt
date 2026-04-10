@@ -1,0 +1,2 @@
+back:mk1:jar:0.0.1-SNAPSHOT
+\- org.springframework.boot:spring-boot-starter-test:jar:4.0.5:test
