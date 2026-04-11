@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.sql.Time;
+import java.sql.Timestamp;
 import java.util.List;
 
 @Entity
@@ -34,9 +35,13 @@ public class Usuario {
 
     private String nombre;
 
-    private Time ultimoRegistro;
+    private Timestamp ultimoRegistro;
 
     private Integer racha;
+
+    public void incrementRacha(){
+        racha++;
+    }
 
 
 }

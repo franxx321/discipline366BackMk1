@@ -9,6 +9,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.sql.Time;
+import java.sql.Timestamp;
 import java.util.List;
 
 @Entity
@@ -24,7 +25,7 @@ public class Objetivo {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    private Time deadline;
+    private Timestamp deadline;
 
     @ManyToOne
     @JoinColumn(name = "meta_id")

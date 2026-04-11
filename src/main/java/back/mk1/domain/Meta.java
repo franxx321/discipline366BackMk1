@@ -13,6 +13,8 @@ import java.util.List;
 @AllArgsConstructor
 public class Meta {
 
+    private String nombre;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;

@@ -7,6 +7,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.sql.Time;
+import java.sql.Timestamp;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -16,7 +17,7 @@ import java.util.stream.Collectors;
 public class ObjetivoDto {
     private Long id;
     private String type;
-    private Time deadline;
+    private String deadline;
     private Long metaId;
     private List<Long> registroIds;
     private String nombre;
@@ -34,7 +35,7 @@ public class ObjetivoDto {
         if (o == null) return null;
         ObjetivoDto dto = new ObjetivoDto();
         dto.setId(o.getId());
-        dto.setDeadline(o.getDeadline());
+        dto.setDeadline(o.getDeadline().toString());
         if (o.getMeta() != null) dto.setMetaId(o.getMeta().getId());
         if (o.getRegistros() != null) dto.setRegistroIds(o.getRegistros().stream().map(r -> r.getId()).collect(Collectors.toList()));
         dto.setNombre(o.getNombre());
@@ -55,7 +56,7 @@ public class ObjetivoDto {
         Objetivo o = new Objetivo();
         o.setId(this.id);
         o.setType(this.type);
-        o.setDeadline(this.deadline);
+        o.setDeadline(Timestamp.valueOf(this.deadline));
         o.setNombre(this.nombre);
         o.setCategoria(this.categoria);
         o.setMaxWeight(this.maxWeight);

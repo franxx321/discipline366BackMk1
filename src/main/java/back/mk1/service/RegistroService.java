@@ -11,7 +11,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.sql.Time;
+import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
@@ -35,12 +38,28 @@ public class RegistroService {
     public List<Registro> all() { return registroRepository.findAll(); }
     public Optional<Registro> get(Long id) { return registroRepository.findById(id); }
     public Registro save(Registro r) {
-        Usuario usuario = currentUserService.getCurrentUser().orElse(null);
-        if (usuario != null && usuario.getUltimoRegistro().before(Time.from(Instant.now().minus(1, ChronoUnit.DAYS))) ){
-            usuario.setRacha(0);
-            usuarioService.save(usuario);
-        }
+        ZoneId zone = ZoneId.systemDefault();
 
+        Instant startToday = LocalDate.now(zone).atStartOfDay(zone).toInstant();
+        Instant startYesterday = LocalDate.now(zone).minusDays(1).atStartOfDay(zone).toInstant();
+        Instant startDayBeforeYesterday = LocalDate.now(zone).minusDays(2).atStartOfDay(zone).toInstant();
+
+        r.setFechaRegistro(Timestamp.from(Instant.now()));
+        Usuario usuario = currentUserService.getCurrentUser().orElse(null);
+        //TECHDEBT estas lineas van a ser posiblemente el primer cuello de botella que encontremos
+        //  si tenemos muchas creaciones de registros
+        if ( usuario != null){
+            if (usuario.getUltimoRegistro().before(Timestamp.from(startDayBeforeYesterday))) {
+                usuario.setRacha(1);
+            }
+            else if (usuario.getUltimoRegistro().after(Timestamp.from(startYesterday)) && usuario.getUltimoRegistro().before(Timestamp.from(startToday))) {
+                usuario.incrementRacha();
+            }
+        }
+        //TECHDEBT no se que hace assert y estoy seguro que en algun momento va a volver a atormentarme
+        assert usuario != null;
+        usuario.setUltimoRegistro(r.getFechaRegistro());
+        usuarioService.update(usuario);
         return registroRepository.save(r);
     }
     public Optional<Registro> update(Long id, Registro r) {

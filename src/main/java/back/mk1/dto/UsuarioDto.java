@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.sql.Time;
+import java.sql.Timestamp;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -18,7 +19,7 @@ public class UsuarioDto {
     private String pwd;
     private String email;
     private String nombre;
-    private Time ultimoRegistro;
+    private Timestamp ultimoRegistro;
     private Integer racha;
     private List<Long> roleIds;
 
