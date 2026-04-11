@@ -26,7 +26,7 @@ public class RegistroDto {
         if (r == null) return null;
         RegistroDto dto = new RegistroDto();
         dto.setId(r.getId());
-        dto.setFechaRegistro(r.getFechaRegistro().toString());
+        if (r.getFechaRegistro() != null) dto.setFechaRegistro(r.getFechaRegistro().toString());
         dto.setWeight(r.getWeight());
         dto.setDistance(r.getDistance());
         dto.setTime(r.getTime());
@@ -39,15 +39,17 @@ public class RegistroDto {
     public Registro toEntity() {
         Registro r = new Registro();
         r.setId(this.id);
-        r.setFechaRegistro(Timestamp.valueOf(this.fechaRegistro));
+        if (this.fechaRegistro != null) r.setFechaRegistro(Timestamp.valueOf(this.fechaRegistro));
         r.setWeight(this.weight);
         r.setDistance(this.distance);
         r.setTime(this.time);
         r.setReps(this.reps);
         r.setSeries(this.series);
-        Objetivo o = new Objetivo();
-        o.setId(this.objetivoId);
-        r.setObjetivo(o);
+        if (this.objetivoId != null) {
+            Objetivo o = new Objetivo();
+            o.setId(this.objetivoId);
+            r.setObjetivo(o);
+        }
         return r;
     }
 }

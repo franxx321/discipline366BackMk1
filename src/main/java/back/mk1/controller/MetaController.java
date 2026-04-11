@@ -1,8 +1,8 @@
 package back.mk1.controller;
 
 import back.mk1.domain.Meta;
-import back.mk1.domain.Usuario;
 import back.mk1.dto.MetaDto;
+import back.mk1.dto.MetaLightDto;
 import back.mk1.service.MetaService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +20,10 @@ public class MetaController {
     @GetMapping
     public List<MetaDto> all() { return metaService.all().stream().map(MetaDto::fromEntity).toList(); }
 
+    @GetMapping("/light")
+    public List<MetaLightDto> myMetasLight() {
+        return metaService.findByCurrentUser().stream().map(MetaLightDto::fromEntity).toList();
+    }
     @GetMapping("/{id}")
     public ResponseEntity<MetaDto> get(@PathVariable Long id) {
         return metaService.get(id).map(MetaDto::fromEntity).map(ResponseEntity::ok).orElse(ResponseEntity.notFound().build());

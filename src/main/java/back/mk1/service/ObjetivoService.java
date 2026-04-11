@@ -15,6 +15,7 @@ public class ObjetivoService {
 
     public List<Objetivo> all() { return objetivoRepository.findAll(); }
     public Optional<Objetivo> get(Long id) { return objetivoRepository.findById(id); }
+    public List<Objetivo> findByMetaId(Long metaId) { return objetivoRepository.findByMetaId(metaId); }
     public Objetivo save(Objetivo o) { return objetivoRepository.save(o); }
     public Optional<Objetivo> update(Long id, Objetivo o) {
         return objetivoRepository.findById(id).map(existing -> { o.setId(existing.getId()); return objetivoRepository.save(o); });

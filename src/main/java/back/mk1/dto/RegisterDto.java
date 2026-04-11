@@ -1,6 +1,8 @@
 package back.mk1.dto;
 
 import back.mk1.domain.Usuario;
+import java.sql.Timestamp;
+import java.time.Instant;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -37,6 +39,7 @@ public class RegisterDto {
         u.setEmail(this.email);
         u.setNombre(this.nombre);
         u.setRacha(0);
+        u.setUltimoRegistro(Timestamp.from(Instant.EPOCH));
         return u;
     }
 }

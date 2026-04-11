@@ -1,5 +1,6 @@
 package back.mk1.service;
 
+import back.mk1.domain.Premio;
 import back.mk1.domain.Registro;
 import back.mk1.domain.Usuario;
 import back.mk1.repository.RegistroRepository;
@@ -16,6 +17,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -28,11 +30,13 @@ public class RegistroService {
 
     private final UsuarioService usuarioService;
 
-    public RegistroService(RegistroRepository registroRepository, CurrentUserService currentUserService, UsuarioService usuarioService ) {
+    private final PremioService premioService;
+
+    public RegistroService(RegistroRepository registroRepository, CurrentUserService currentUserService, UsuarioService usuarioService, PremioService premioService ) {
         this.registroRepository = registroRepository;
         this.currentUserService = currentUserService;
         this.usuarioService = usuarioService;
-
+        this.premioService = premioService;
     }
 
     public List<Registro> all() { return registroRepository.findAll(); }
@@ -45,7 +49,8 @@ public class RegistroService {
         Instant startDayBeforeYesterday = LocalDate.now(zone).minusDays(2).atStartOfDay(zone).toInstant();
 
         r.setFechaRegistro(Timestamp.from(Instant.now()));
-        Usuario usuario = currentUserService.getCurrentUser().orElse(null);
+        Long uid = currentUserService.getCurrentUserId().orElse(null);
+        Usuario usuario = (uid == null) ? null : usuarioService.get(uid).orElse(null);
         //TECHDEBT estas lineas van a ser posiblemente el primer cuello de botella que encontremos
         //  si tenemos muchas creaciones de registros
         if ( usuario != null){
@@ -54,10 +59,31 @@ public class RegistroService {
             }
             else if (usuario.getUltimoRegistro().after(Timestamp.from(startYesterday)) && usuario.getUltimoRegistro().before(Timestamp.from(startToday))) {
                 usuario.incrementRacha();
+                List<Premio> eligiblePremios = premioService.findByRachaMinima(usuario.getRacha());
+
+                // Current premiums
+                List<Premio> ownedPremios = usuario.getPremios();
+                if (ownedPremios == null) {
+                    ownedPremios = new ArrayList<>();
+                }
+
+                // Only add the premiums that the user doesn't already own
+                boolean unlockedNew = false;
+                for (Premio p : eligiblePremios) {
+                    if (!ownedPremios.contains(p)) {
+                        ownedPremios.add(p);
+                        unlockedNew = true;
+                    }
+                }
+                if (unlockedNew) {
+                    usuario.setPremios(ownedPremios);
+                }
             }
+
         }
-        //TECHDEBT no se que hace assert y estoy seguro que en algun momento va a volver a atormentarme
-        assert usuario != null;
+
+        // If user couldn't be resolved from token, return unauthorized behaviour by throwing
+        if (usuario == null) throw new IllegalStateException("Authenticated user not found");
         usuario.setUltimoRegistro(r.getFechaRegistro());
         usuarioService.update(usuario);
         return registroRepository.save(r);
@@ -67,5 +93,7 @@ public class RegistroService {
     }
     public void delete(Long id) { registroRepository.deleteById(id); }
     public boolean exists(Long id) { return registroRepository.existsById(id); }
+
+    public java.util.List<Registro> findByObjetivoId(Long objetivoId) { return registroRepository.findByObjetivoId(objetivoId); }
 }
 

@@ -6,5 +6,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface RegistroRepository extends JpaRepository<Registro, Long> {
+	java.util.List<Registro> findByObjetivoId(Long objetivoId);
 }
 

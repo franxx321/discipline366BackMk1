@@ -6,5 +6,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface ObjetivoRepository extends JpaRepository<Objetivo, Long> {
+	java.util.List<Objetivo> findByMetaId(Long metaId);
 }
 

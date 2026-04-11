@@ -20,6 +20,12 @@ public class MetaService {
 
     public List<Meta> all() { return metaRepository.findAll(); }
     public Optional<Meta> get(Long id) { return metaRepository.findById(id); }
+    public List<Meta> findByUsuarioId(Long usuarioId) { return metaRepository.findByUsuarioId(usuarioId); }
+    public List<Meta> findByCurrentUser() {
+        Long uid = userService.getCurrentUserId().orElse(null);
+        if (uid == null) return java.util.Collections.emptyList();
+        return findByUsuarioId(uid);
+    }
     public Meta save(Meta m) {
         Long uid = userService.getCurrentUserId().orElse(null);
         Usuario usuario = new Usuario();

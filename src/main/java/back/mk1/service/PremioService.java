@@ -21,5 +21,10 @@ public class PremioService {
     }
     public void delete(Long id) { premioRepository.deleteById(id); }
     public boolean exists(Long id) { return premioRepository.existsById(id); }
+
+    public List<Premio> findByRachaMinima(Integer racha){
+        return premioRepository.findByRachaRequeridaLessThanEqual(racha);
+    }
+
 }
 

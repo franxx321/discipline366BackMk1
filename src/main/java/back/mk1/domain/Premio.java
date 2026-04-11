@@ -18,4 +18,7 @@ public class Premio {
 
 	private String descripcion;
 
+	private Integer rachaRequerida;
+
+
 }

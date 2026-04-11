@@ -6,5 +6,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface MetaRepository extends JpaRepository<Meta, Long> {
+	java.util.List<Meta> findByUsuarioId(Long usuarioId);
 }
 
