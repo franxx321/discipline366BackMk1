@@ -1,10 +1,8 @@
 package back.mk1.domain;
 
-import back.mk1.domain.objetivos.Objetivo;
 import jakarta.persistence.*;
 import lombok.*;
 
-import java.sql.Time;
 import java.sql.Timestamp;
 
 @Entity
@@ -20,15 +18,7 @@ public class Registro {
 
     private Timestamp fechaRegistro;
 
-    private Float weight;
-
-    private Float distance;
-
-    private Long time;
-
-    private Integer reps;
-
-    private Integer series;
+    private Float quantity;
 
     @ManyToOne
     @JoinColumn(name = "objetivo_id")

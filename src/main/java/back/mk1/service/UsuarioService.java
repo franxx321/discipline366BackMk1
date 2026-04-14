@@ -43,18 +43,12 @@ public class UsuarioService {
     public Optional<Usuario> get(Long id) {
         Usuario usuario = usuarioRepository.findById(id).orElse(null);
         ZoneId zone = ZoneId.systemDefault();
-
         Instant startDayBeforeYesterday = LocalDate.now(zone).minusDays(2).atStartOfDay(zone).toInstant();
-
-        //TECHDEBT A futuro hay que crear un sistema aparte que escanee la base de datos cada una cierta cantidad de tiempo
-        //  y corrija las rachas de los usuarios
-        if (usuario != null && usuario.getUltimoRegistro().before(Timestamp.from(startDayBeforeYesterday))) {
-            usuario.setRacha(0);
-        }
-        return Optional.of(usuario); }
+        return Optional.of(usuario);
+    }
 
     public Usuario save(Usuario u) {
-        u.setUltimoRegistro(Timestamp.from(Instant.EPOCH));
+
         return usuarioRepository.save(u); }
 
     public Optional<Usuario> update(Long id, Usuario u) {

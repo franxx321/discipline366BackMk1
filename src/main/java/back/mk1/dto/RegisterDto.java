@@ -38,8 +38,6 @@ public class RegisterDto {
         u.setPwd(this.password);
         u.setEmail(this.email);
         u.setNombre(this.nombre);
-        u.setRacha(0);
-        u.setUltimoRegistro(Timestamp.from(Instant.EPOCH));
         return u;
     }
 }

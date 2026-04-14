@@ -35,10 +35,6 @@ public class Usuario {
 
     private String nombre;
 
-    private Timestamp ultimoRegistro;
-
-    private Integer racha;
-
     // Add this new relationship table mapping
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(name = "usuario_premios",
@@ -46,9 +42,7 @@ public class Usuario {
             inverseJoinColumns = @JoinColumn(name = "premio_id"))
     private List<Premio> premios;
 
-    public void incrementRacha(){
-        racha++;
-    }
+
 
 
 }

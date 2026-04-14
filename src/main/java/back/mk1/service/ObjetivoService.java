@@ -1,9 +1,14 @@
 package back.mk1.service;
 
-import back.mk1.domain.objetivos.Objetivo;
+import back.mk1.domain.Objetivo;
 import back.mk1.repository.ObjetivoRepository;
 import org.springframework.stereotype.Service;
-
+import java.sql.Timestamp;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Optional;
 
@@ -22,5 +27,11 @@ public class ObjetivoService {
     }
     public void delete(Long id) { objetivoRepository.deleteById(id); }
     public boolean exists(Long id) { return objetivoRepository.existsById(id); }
+
+    private void checkStreak(){
+
+    }
+
+
 }
 

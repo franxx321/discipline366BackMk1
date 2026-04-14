@@ -1,5 +1,6 @@
 package back.mk1.controller;
 
+import back.mk1.domain.Objetivo;
 import back.mk1.dto.ObjetivoDto;
 import back.mk1.dto.ObjetivoLightDto;
 import back.mk1.service.ObjetivoService;
@@ -34,7 +35,7 @@ public class ObjetivoController {
         var meta = metaOpt.get();
         if (meta.getUsuario() == null || !uid.equals(meta.getUsuario().getId())) return ResponseEntity.status(403).build();
 
-        java.util.List<back.mk1.domain.objetivos.Objetivo> objetivos = objetivoService.findByMetaId(metaId);
+        java.util.List<Objetivo> objetivos = objetivoService.findByMetaId(metaId);
 
         java.util.List<ObjetivoLightDto> list = objetivos.stream().map(ObjetivoLightDto::fromEntity).toList();
         return ResponseEntity.ok(list);

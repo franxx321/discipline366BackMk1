@@ -31,8 +31,6 @@ public class UsuarioDto {
         // do not expose pwd
         dto.setEmail(u.getEmail());
         dto.setNombre(u.getNombre());
-        dto.setUltimoRegistro(u.getUltimoRegistro());
-        dto.setRacha(u.getRacha());
         if (u.getRoles() != null) dto.setRoleIds(u.getRoles().stream().map(r -> r.getId()).collect(Collectors.toList()));
         return dto;
     }
@@ -45,8 +43,6 @@ public class UsuarioDto {
         // Password is not transported in DTOs for security reasons
         u.setEmail(this.email);
         u.setNombre(this.nombre);
-        u.setUltimoRegistro(this.ultimoRegistro);
-        u.setRacha(this.racha);
         // roles must be set by the service/controller if needed (by fetching from repository)
         return u;
     }

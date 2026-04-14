@@ -1,9 +1,9 @@
 package back.mk1.domain;
 
-import back.mk1.domain.objetivos.Objetivo;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.sql.Timestamp;
 import java.util.List;
 
 @Entity
@@ -27,4 +27,8 @@ public class Meta {
     @JoinColumn(name = "meta_id")
     private List<Objetivo> objetivos;
 
+
+    int currentStreak;
+
+    Timestamp lastStreakDay;
 }
