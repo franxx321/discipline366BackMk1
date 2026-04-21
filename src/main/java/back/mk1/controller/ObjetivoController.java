@@ -1,13 +1,16 @@
 package back.mk1.controller;
 
 import back.mk1.domain.Objetivo;
+import back.mk1.dto.ObjetivoDiaDto;
 import back.mk1.dto.ObjetivoDto;
 import back.mk1.dto.ObjetivoLightDto;
 import back.mk1.service.ObjetivoService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.List;
 
 @RestController
@@ -23,6 +26,15 @@ public class ObjetivoController {
 
     @GetMapping
     public List<ObjetivoDto> all() { return objetivoService.all().stream().map(ObjetivoDto::fromEntity).toList(); }
+
+    @GetMapping("/dia")
+    public ResponseEntity<List<ObjetivoDiaDto>> byDay(@RequestParam("fecha") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fecha) {
+        Long uid = currentUserService.getCurrentUserId().orElse(null);
+        if (uid == null) return ResponseEntity.status(401).build();
+
+        List<ObjetivoDiaDto> list = objetivoService.findByUsuarioIdAndFecha(uid, fecha);
+        return ResponseEntity.ok(list);
+    }
 
     @GetMapping("/meta/{metaId}/light")
     public ResponseEntity<java.util.List<ObjetivoLightDto>> byMetaLight(@PathVariable Long metaId) {

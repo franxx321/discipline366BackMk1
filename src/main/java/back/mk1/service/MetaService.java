@@ -31,6 +31,7 @@ public class MetaService {
         Usuario usuario = new Usuario();
         usuario.setId(uid);
         m.setUsuario(usuario);
+        m.setCurrentStreak(0);  
         return metaRepository.save(m); }
     public Optional<Meta> update(Long id, Meta m) {
         return metaRepository.findById(id).map(existing -> { m.setId(existing.getId()); return metaRepository.save(m); });

@@ -20,16 +20,11 @@ public class ObjetivoDto {
     private Long metaId;
     private List<Long> registroIds;
     private String nombre;
-    private String categoria;
-    private Boolean maxWeight;
-    private Float targetWeight;
-    private Float targetDistance;
-    private Boolean maxDistance;
-    private Long targetTime;
-    private Boolean maxTime;
-    private Integer targetReps;
-    private Integer targetSeries;
-
+    private String unit;
+    private Integer weekRep;
+    private Integer dayMask;
+    private String startDate;
+    private Float targetValue;
     public static ObjetivoDto fromEntity(Objetivo o) {
         if (o == null) return null;
         ObjetivoDto dto = new ObjetivoDto();
@@ -38,7 +33,11 @@ public class ObjetivoDto {
         if (o.getMeta() != null) dto.setMetaId(o.getMeta().getId());
         if (o.getRegistros() != null) dto.setRegistroIds(o.getRegistros().stream().map(r -> r.getId()).collect(Collectors.toList()));
         dto.setNombre(o.getNombre());
-
+        dto.setUnit(o.getUnit());
+        dto.setWeekRep(o.getWeekRep());
+        dto.setDayMask(o.getDayMask());
+        dto.setTargetValue(o.getTargetValue());
+        if (o.getStartDate() != null) dto.setStartDate(o.getStartDate().toString());
         return dto;
     }
 
@@ -47,11 +46,16 @@ public class ObjetivoDto {
         o.setId(this.id);
         if (this.deadline != null) o.setDeadline(Timestamp.valueOf(this.deadline));
         o.setNombre(this.nombre);
+        o.setUnit(this.unit);
         if (this.metaId != null) {
             Meta meta = new Meta();
             meta.setId(this.metaId);
             o.setMeta(meta);
         }
+        o.setTargetValue(this.targetValue);
+        o.setWeekRep(this.weekRep);
+        o.setDayMask(this.dayMask);
+        if (this.startDate != null) o.setStartDate(Timestamp.valueOf(this.startDate));
         return o;
     }
 }

@@ -1,6 +1,7 @@
 package back.mk1.dto;
 
 import back.mk1.domain.Usuario;
+import back.mk1.domain.Meta;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
@@ -32,6 +33,13 @@ public class UsuarioDto {
         dto.setEmail(u.getEmail());
         dto.setNombre(u.getNombre());
         if (u.getRoles() != null) dto.setRoleIds(u.getRoles().stream().map(r -> r.getId()).collect(Collectors.toList()));
+        if (u.getMetas() != null && !u.getMetas().isEmpty()) {
+            dto.setRacha(u.getMetas().stream()
+                .mapToInt(m -> m.getCurrentStreak() == null ? 0 : m.getCurrentStreak())
+                .max().orElse(0));
+        } else {
+            dto.setRacha(0);
+        }
         return dto;
     }
 
@@ -47,6 +55,3 @@ public class UsuarioDto {
         return u;
     }
 }
-
-
-

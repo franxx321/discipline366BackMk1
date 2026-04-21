@@ -17,7 +17,7 @@ public class MetaDto {
     private Long usuarioId;
     private List<Long> objetivoIds;
     private String nombre;
-    private int currentStreak;
+    private Integer currentStreak;
     private Timestamp lastStreakDay;
 
     public static MetaDto fromEntity(Meta m) {

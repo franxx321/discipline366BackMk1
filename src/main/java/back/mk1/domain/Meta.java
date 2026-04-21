@@ -28,7 +28,7 @@ public class Meta {
     private List<Objetivo> objetivos;
 
 
-    int currentStreak;
+    Integer currentStreak;
 
     Timestamp lastStreakDay;
 }

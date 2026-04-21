@@ -36,6 +36,8 @@ public class Objetivo {
 
     private String nombre;
 
+    private String unit;
+
     private Integer weekRep;
 
     private Timestamp startDate;

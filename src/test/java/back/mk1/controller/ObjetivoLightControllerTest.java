@@ -35,6 +35,7 @@ public class ObjetivoLightControllerTest extends TestBase {
         // create objetivo under meta A as user A
         ObjetivoDto odto = new ObjetivoDto();
         odto.setNombre("Obj 1");
+        odto.setUnit("km");
         odto.setMetaId(metaId);
         odto.setDeadline("2026-01-01 00:00:00");
         String createObjResp = mockMvc.perform(post("/objetivos")
@@ -49,7 +50,12 @@ public class ObjetivoLightControllerTest extends TestBase {
                         .header("Authorization", "Bearer " + tokenA))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        assertThat(listA).contains("Obj 1");
+        JsonNode lightArray = objectMapper.readTree(listA);
+        assertThat(lightArray.isArray()).isTrue();
+        assertThat(lightArray.size()).isEqualTo(1);
+        assertThat(lightArray.get(0).get("id").asLong()).isPositive();
+        assertThat(lightArray.get(0).get("deadline").asText()).contains("2026-01-01 00:00:00");
+        assertThat(lightArray.get(0).get("unit").asText()).isEqualTo("km");
 
         // user B should be forbidden
         mockMvc.perform(get("/objetivos/meta/" + metaId + "/light")

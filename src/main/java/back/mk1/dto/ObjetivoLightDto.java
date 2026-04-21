@@ -13,7 +13,9 @@ public class ObjetivoLightDto {
 	private String deadline;
 	private Integer dayMask;
 	private Float targetValue;
+	private String unit;
 	private Integer weekRep;
+	private String nombre;
 
 	public static ObjetivoLightDto fromEntity(Objetivo o) {
 		if (o == null) return null;
@@ -22,7 +24,9 @@ public class ObjetivoLightDto {
 		if (o.getDeadline() != null) dto.setDeadline(o.getDeadline().toString());
 		dto.setDayMask(o.getDayMask());
 		dto.setTargetValue(o.getTargetValue());
+		dto.setUnit(o.getUnit());
 		dto.setWeekRep(o.getWeekRep());
+		dto.setNombre(o.getNombre());
 		return dto;
 	}
 }
