@@ -8,6 +8,8 @@ import back.mk1.dto.RegistroDto;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
+import java.time.LocalDate;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -70,6 +72,10 @@ public class ObjetivoControllerTest extends TestBase {
 
     @Test
     void byDay_returnsOnlyCurrentUserObjectives_and_includesRegisterWhenExists() throws Exception {
+        LocalDate dueDate = LocalDate.now();
+        LocalDate inactiveWeekDate = dueDate.plusWeeks(1);
+        int dueDayMask = 1 << (dueDate.getDayOfWeek().getValue() - 1);
+
         String tokenA = registerAndLogin("obj_day_user_a");
         String tokenB = registerAndLogin("obj_day_user_b");
 
@@ -97,7 +103,9 @@ public class ObjetivoControllerTest extends TestBase {
         aWithRegister.setNombre("A with register");
         aWithRegister.setUnit("hours");
         aWithRegister.setMetaId(metaAId);
-        aWithRegister.setDeadline("2026-01-15 00:00:00");
+        aWithRegister.setDeadline(dueDate + " 00:00:00");
+        aWithRegister.setDayMask(dueDayMask);
+        aWithRegister.setWeekRep(1);
         String objAWithRegisterResp = mockMvc.perform(post("/objetivos")
                         .header("Authorization", "Bearer " + tokenA)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -110,7 +118,9 @@ public class ObjetivoControllerTest extends TestBase {
         aWithoutRegister.setNombre("A without register");
         aWithoutRegister.setUnit("liters");
         aWithoutRegister.setMetaId(metaAId);
-        aWithoutRegister.setDeadline("2026-01-15 00:00:00");
+        aWithoutRegister.setDeadline(dueDate + " 00:00:00");
+        aWithoutRegister.setDayMask(dueDayMask);
+        aWithoutRegister.setWeekRep(1);
         mockMvc.perform(post("/objetivos")
                         .header("Authorization", "Bearer " + tokenA)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -121,27 +131,31 @@ public class ObjetivoControllerTest extends TestBase {
         bObjective.setNombre("B objective");
         bObjective.setUnit("kg");
         bObjective.setMetaId(metaBId);
-        bObjective.setDeadline("2026-01-15 00:00:00");
+        bObjective.setDeadline(dueDate + " 00:00:00");
+        bObjective.setDayMask(dueDayMask);
+        bObjective.setWeekRep(1);
         mockMvc.perform(post("/objetivos")
                         .header("Authorization", "Bearer " + tokenB)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(bObjective)))
                 .andExpect(status().isOk());
 
-        ObjetivoDto aOtherDay = new ObjetivoDto();
-        aOtherDay.setNombre("A other day");
-        aOtherDay.setUnit("reps");
-        aOtherDay.setMetaId(metaAId);
-        aOtherDay.setDeadline("2026-01-16 00:00:00");
+        ObjetivoDto aInactiveWeek = new ObjetivoDto();
+        aInactiveWeek.setNombre("A inactive week");
+        aInactiveWeek.setUnit("reps");
+        aInactiveWeek.setMetaId(metaAId);
+        aInactiveWeek.setDeadline(dueDate + " 00:00:00");
+        aInactiveWeek.setDayMask(dueDayMask);
+        aInactiveWeek.setWeekRep(2);
         mockMvc.perform(post("/objetivos")
                         .header("Authorization", "Bearer " + tokenA)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(aOtherDay)))
+                        .content(objectMapper.writeValueAsString(aInactiveWeek)))
                 .andExpect(status().isOk());
 
         RegistroDto registro = new RegistroDto();
         registro.setObjetivoId(objAWithRegisterId);
-        registro.setFechaRegistro("2026-01-15 09:00:00");
+        registro.setFechaRegistro(dueDate + " 09:00:00");
         registro.setQuantity(12.5f);
         mockMvc.perform(post("/registros")
                         .header("Authorization", "Bearer " + tokenA)
@@ -149,14 +163,14 @@ public class ObjetivoControllerTest extends TestBase {
                         .content(objectMapper.writeValueAsString(registro)))
                 .andExpect(status().isOk());
 
-        String response = mockMvc.perform(get("/objetivos/dia?fecha=2026-01-15")
+        String response = mockMvc.perform(get("/objetivos/dia?fecha=" + dueDate)
                         .header("Authorization", "Bearer " + tokenA))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
 
         JsonNode array = objectMapper.readTree(response);
         assertThat(array.isArray()).isTrue();
-        assertThat(array.size()).isEqualTo(2);
+        assertThat(array.size()).isEqualTo(3);
 
         JsonNode withRegisterNode = null;
         JsonNode withoutRegisterNode = null;
@@ -164,17 +178,23 @@ public class ObjetivoControllerTest extends TestBase {
             if ("A with register".equals(node.get("nombre").asText())) withRegisterNode = node;
             if ("A without register".equals(node.get("nombre").asText())) withoutRegisterNode = node;
             assertThat(node.get("metaId").asLong()).isEqualTo(metaAId);
-            assertThat(node.get("deadline").asText()).contains("2026-01-15");
         }
 
         assertThat(withRegisterNode).isNotNull();
         assertThat(withRegisterNode.get("unit").asText()).isEqualTo("hours");
         assertThat(withRegisterNode.get("registro").get("objetivoId").asLong()).isEqualTo(objAWithRegisterId);
-        assertThat(withRegisterNode.get("registro").get("fechaRegistro").asText()).contains("2026-01-15 09:00:00");
+        assertThat(withRegisterNode.get("registro").get("fechaRegistro").asText()).contains(dueDate + " 09:00:00");
 
         assertThat(withoutRegisterNode).isNotNull();
         assertThat(withoutRegisterNode.get("unit").asText()).isEqualTo("liters");
         assertThat(withoutRegisterNode.get("registro").isNull()).isTrue();
+
+        String inactiveWeekResponse = mockMvc.perform(get("/objetivos/dia?fecha=" + inactiveWeekDate)
+                        .header("Authorization", "Bearer " + tokenA))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode inactiveWeekArray = objectMapper.readTree(inactiveWeekResponse);
+        assertThat(inactiveWeekArray.toString()).doesNotContain("A inactive week");
     }
 }
 

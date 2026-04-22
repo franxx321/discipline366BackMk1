@@ -7,8 +7,12 @@ import back.mk1.repository.ObjetivoRepository;
 import back.mk1.repository.RegistroRepository;
 import org.springframework.stereotype.Service;
 import java.sql.Timestamp;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.time.temporal.TemporalAdjusters;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +46,10 @@ public class ObjetivoService {
         Timestamp nextDayStart = Timestamp.valueOf(LocalDateTime.of(fecha.plusDays(1), java.time.LocalTime.MIDNIGHT));
 
         List<Objetivo> objetivos = objetivoRepository
-                .findByMetaUsuarioIdAndDeadlineGreaterThanEqualAndDeadlineLessThanOrderByDeadlineAsc(usuarioId, dayStart, nextDayStart);
+                .findByMetaUsuarioId(usuarioId).stream()
+                .filter(o -> isDueOnDate(o, fecha))
+                .sorted(Comparator.comparing(Objetivo::getDeadline, Comparator.nullsLast(Comparator.naturalOrder())))
+                .toList();
         if (objetivos.isEmpty()) return List.of();
 
         List<Long> objetivoIds = objetivos.stream().map(Objetivo::getId).filter(java.util.Objects::nonNull).collect(Collectors.toList());
@@ -62,6 +69,28 @@ public class ObjetivoService {
         return objetivos.stream()
                 .map(o -> ObjetivoDiaDto.fromEntities(o, registroPorObjetivo.get(o.getId())))
                 .toList();
+    }
+
+    private boolean isDueOnDate(Objetivo objetivo, LocalDate fecha) {
+        if (objetivo == null) return false;
+
+        LocalDate startDate = objetivo.getStartDate() != null
+                ? objetivo.getStartDate().toLocalDateTime().toLocalDate()
+                : fecha;
+
+        if (fecha.isBefore(startDate)) return false;
+
+        int dayMask = (objetivo.getDayMask() != null && objetivo.getDayMask() > 0) ? objetivo.getDayMask() : 127;
+        int weekRep = (objetivo.getWeekRep() != null && objetivo.getWeekRep() > 0) ? objetivo.getWeekRep() : 1;
+
+        LocalDate startMonday = startDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        LocalDate fechaMonday = fecha.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        long weeksDiff = ChronoUnit.WEEKS.between(startMonday, fechaMonday);
+        if ((weeksDiff % weekRep) != 0) return false;
+
+        int dayIndex = fecha.getDayOfWeek().getValue() - 1; // 0 = Monday ... 6 = Sunday
+        int dayBit = 1 << dayIndex;
+        return (dayMask & dayBit) != 0;
     }
 
     private void checkStreak(){

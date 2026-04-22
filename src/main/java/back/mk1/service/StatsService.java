@@ -35,11 +35,14 @@ public class StatsService {
     private final MetaRepository metaRepository;
 
     public Map<String, Object> daily(Long usuarioId, LocalDate fecha) {
-        List<Objetivo> objetivos = objetivosInRange(usuarioId, fecha, fecha);
+        List<Objetivo> objetivos = objetivosForUser(usuarioId);
+        Map<LocalDate, Set<Long>> scheduledByDay = scheduledObjectiveIdsByDay(objetivos, fecha, fecha);
+        Set<Long> scheduledIds = scheduledByDay.getOrDefault(fecha, Set.of());
         List<Registro> registros = registrosForObjetivos(objetivos, fecha, fecha);
+        Map<LocalDate, Set<Long>> completedByDay = completedObjectiveIdsByDay(objetivos, registros, fecha, fecha);
 
-        Set<Long> completedIds = completedObjectiveIdsOnDueDay(objetivos, registros);
-        int scheduled = objetivos.size();
+        Set<Long> completedIds = completedByDay.getOrDefault(fecha, Set.of());
+        int scheduled = scheduledIds.size();
         int completed = completedIds.size();
 
         Set<Long> impactedMetaIds = new HashSet<>();
@@ -61,15 +64,16 @@ public class StatsService {
     }
 
     public Map<String, Object> summary(Long usuarioId, LocalDate from, LocalDate to) {
-        List<Objetivo> objetivos = objetivosInRange(usuarioId, from, to);
+        List<Objetivo> objetivos = objetivosForUser(usuarioId);
         List<Registro> registros = registrosForObjetivos(objetivos, from, to);
 
-        Set<Long> completedIds = completedObjectiveIdsOnDueDay(objetivos, registros);
-        Map<LocalDate, Integer> scheduledByDay = scheduledByDay(objetivos);
-        Map<LocalDate, Integer> completedByDay = completedByDay(objetivos, registros);
+        Map<LocalDate, Set<Long>> scheduledIdsByDay = scheduledObjectiveIdsByDay(objetivos, from, to);
+        Map<LocalDate, Set<Long>> completedIdsByDay = completedObjectiveIdsByDay(objetivos, registros, from, to);
+        Map<LocalDate, Integer> scheduledByDay = countByDay(scheduledIdsByDay, from, to);
+        Map<LocalDate, Integer> completedByDay = countByDay(completedIdsByDay, from, to);
 
-        int scheduled = objetivos.size();
-        int completed = completedIds.size();
+        int scheduled = scheduledByDay.values().stream().mapToInt(Integer::intValue).sum();
+        int completed = completedByDay.values().stream().mapToInt(Integer::intValue).sum();
 
         Set<LocalDate> daysWithCompleted = new HashSet<>();
         for (Map.Entry<LocalDate, Integer> e : completedByDay.entrySet()) {
@@ -101,11 +105,11 @@ public class StatsService {
     }
 
     public Map<String, Object> completionTrend(Long usuarioId, LocalDate from, LocalDate to, String bucket) {
-        List<Objetivo> objetivos = objetivosInRange(usuarioId, from, to);
+        List<Objetivo> objetivos = objetivosForUser(usuarioId);
         List<Registro> registros = registrosForObjetivos(objetivos, from, to);
 
-        Map<LocalDate, Integer> scheduledByDay = scheduledByDay(objetivos);
-        Map<LocalDate, Integer> completedByDay = completedByDay(objetivos, registros);
+        Map<LocalDate, Integer> scheduledByDay = countByDay(scheduledObjectiveIdsByDay(objetivos, from, to), from, to);
+        Map<LocalDate, Integer> completedByDay = countByDay(completedObjectiveIdsByDay(objetivos, registros, from, to), from, to);
 
         List<Map<String, Object>> points = new ArrayList<>();
 
@@ -161,17 +165,33 @@ public class StatsService {
             metaById.put(meta.getId(), meta);
         }
 
-        List<Objetivo> objetivos = objetivosInRange(usuarioId, from, to);
+        List<Objetivo> objetivos = objetivosForUser(usuarioId);
         List<Registro> registros = registrosForObjetivos(objetivos, from, to);
-        Set<Long> completedIds = completedObjectiveIdsOnDueDay(objetivos, registros);
+        Map<LocalDate, Set<Long>> scheduledIdsByDay = scheduledObjectiveIdsByDay(objetivos, from, to);
+        Map<LocalDate, Set<Long>> completedIdsByDay = completedObjectiveIdsByDay(objetivos, registros, from, to);
+
+        Map<Long, Objetivo> objetivoById = new HashMap<>();
+        for (Objetivo objetivo : objetivos) {
+            if (objetivo.getId() != null) objetivoById.put(objetivo.getId(), objetivo);
+        }
 
         Map<Long, Integer> scheduledByMeta = new HashMap<>();
         Map<Long, Integer> completedByMeta = new HashMap<>();
-        for (Objetivo objetivo : objetivos) {
-            if (objetivo.getMeta() == null || objetivo.getMeta().getId() == null) continue;
-            Long metaId = objetivo.getMeta().getId();
-            scheduledByMeta.put(metaId, scheduledByMeta.getOrDefault(metaId, 0) + 1);
-            if (completedIds.contains(objetivo.getId())) {
+
+        for (Set<Long> objectiveIds : scheduledIdsByDay.values()) {
+            for (Long objetivoId : objectiveIds) {
+                Objetivo objetivo = objetivoById.get(objetivoId);
+                if (objetivo == null || objetivo.getMeta() == null || objetivo.getMeta().getId() == null) continue;
+                Long metaId = objetivo.getMeta().getId();
+                scheduledByMeta.put(metaId, scheduledByMeta.getOrDefault(metaId, 0) + 1);
+            }
+        }
+
+        for (Set<Long> objectiveIds : completedIdsByDay.values()) {
+            for (Long objetivoId : objectiveIds) {
+                Objetivo objetivo = objetivoById.get(objetivoId);
+                if (objetivo == null || objetivo.getMeta() == null || objetivo.getMeta().getId() == null) continue;
+                Long metaId = objetivo.getMeta().getId();
                 completedByMeta.put(metaId, completedByMeta.getOrDefault(metaId, 0) + 1);
             }
         }
@@ -201,9 +221,24 @@ public class StatsService {
     }
 
     public Map<String, Object> objetivosPerformance(Long usuarioId, LocalDate from, LocalDate to, String sort, int limit) {
-        List<Objetivo> objetivos = objetivosInRange(usuarioId, from, to);
+        List<Objetivo> objetivos = objetivosForUser(usuarioId);
         List<Registro> registros = registrosForObjetivos(objetivos, from, to);
-        Set<Long> completedIds = completedObjectiveIdsOnDueDay(objetivos, registros);
+        Map<LocalDate, Set<Long>> scheduledIdsByDay = scheduledObjectiveIdsByDay(objetivos, from, to);
+        Map<LocalDate, Set<Long>> completedIdsByDay = completedObjectiveIdsByDay(objetivos, registros, from, to);
+
+        Map<Long, Integer> scheduledByObjective = new HashMap<>();
+        for (Set<Long> objectiveIds : scheduledIdsByDay.values()) {
+            for (Long objectiveId : objectiveIds) {
+                scheduledByObjective.put(objectiveId, scheduledByObjective.getOrDefault(objectiveId, 0) + 1);
+            }
+        }
+
+        Map<Long, Integer> completedByObjective = new HashMap<>();
+        for (Set<Long> objectiveIds : completedIdsByDay.values()) {
+            for (Long objectiveId : objectiveIds) {
+                completedByObjective.put(objectiveId, completedByObjective.getOrDefault(objectiveId, 0) + 1);
+            }
+        }
 
         Map<Long, Set<LocalDate>> registerDaysByObjective = new HashMap<>();
         for (Registro registro : registros) {
@@ -216,8 +251,9 @@ public class StatsService {
         List<Map<String, Object>> rows = new ArrayList<>();
         for (Objetivo objetivo : objetivos) {
             Long objetivoId = objetivo.getId();
-            int scheduled = 1;
-            int completed = completedIds.contains(objetivoId) ? 1 : 0;
+            int scheduled = scheduledByObjective.getOrDefault(objetivoId, 0);
+            if (scheduled == 0) continue;
+            int completed = completedByObjective.getOrDefault(objetivoId, 0);
             int daysWithRegister = registerDaysByObjective.getOrDefault(objetivoId, Set.of()).size();
 
             Map<String, Object> row = new LinkedHashMap<>();
@@ -266,10 +302,10 @@ public class StatsService {
         LocalDate from = month.atDay(1);
         LocalDate to = month.atEndOfMonth();
 
-        List<Objetivo> objetivos = objetivosInRange(usuarioId, from, to);
+        List<Objetivo> objetivos = objetivosForUser(usuarioId);
         List<Registro> registros = registrosForObjetivos(objetivos, from, to);
-        Map<LocalDate, Integer> scheduledByDay = scheduledByDay(objetivos);
-        Map<LocalDate, Integer> completedByDay = completedByDay(objetivos, registros);
+        Map<LocalDate, Integer> scheduledByDay = countByDay(scheduledObjectiveIdsByDay(objetivos, from, to), from, to);
+        Map<LocalDate, Integer> completedByDay = countByDay(completedObjectiveIdsByDay(objetivos, registros, from, to), from, to);
 
         Map<LocalDate, Integer> activityByDay = new HashMap<>();
         for (Registro registro : registros) {
@@ -298,11 +334,8 @@ public class StatsService {
         return response;
     }
 
-    private List<Objetivo> objetivosInRange(Long usuarioId, LocalDate from, LocalDate to) {
-        Timestamp fromTs = Timestamp.valueOf(LocalDateTime.of(from, java.time.LocalTime.MIDNIGHT));
-        Timestamp toExclusiveTs = Timestamp.valueOf(LocalDateTime.of(to.plusDays(1), java.time.LocalTime.MIDNIGHT));
-        return objetivoRepository
-                .findByMetaUsuarioIdAndDeadlineGreaterThanEqualAndDeadlineLessThanOrderByDeadlineAsc(usuarioId, fromTs, toExclusiveTs);
+    private List<Objetivo> objetivosForUser(Long usuarioId) {
+        return objetivoRepository.findByMetaUsuarioId(usuarioId);
     }
 
     private List<Registro> registrosForObjetivos(List<Objetivo> objetivos, LocalDate from, LocalDate to) {
@@ -315,67 +348,87 @@ public class StatsService {
                 .findByObjetivoIdInAndFechaRegistroGreaterThanEqualAndFechaRegistroLessThanOrderByFechaRegistroDesc(objetivoIds, fromTs, toExclusiveTs);
     }
 
-    private Set<Long> completedObjectiveIdsOnDueDay(List<Objetivo> objetivos, List<Registro> registros) {
-        Map<Long, Objetivo> objetivoById = new HashMap<>();
-        for (Objetivo objetivo : objetivos) {
-            if (objetivo.getId() != null) objetivoById.put(objetivo.getId(), objetivo);
-        }
-
-        Set<Long> completed = new HashSet<>();
-        for (Registro registro : registros) {
-            if (registro.getObjetivo() == null || registro.getObjetivo().getId() == null || registro.getFechaRegistro() == null) continue;
-            Long objetivoId = registro.getObjetivo().getId();
-            Objetivo objetivo = objetivoById.get(objetivoId);
-            if (objetivo == null || objetivo.getDeadline() == null) continue;
-
-            LocalDate regDay = registro.getFechaRegistro().toLocalDateTime().toLocalDate();
-            LocalDate dueDay = objetivo.getDeadline().toLocalDateTime().toLocalDate();
-            if (!regDay.equals(dueDay)) continue;
-
-            if (isCompleted(registro, objetivo)) {
-                completed.add(objetivoId);
+    private Map<LocalDate, Set<Long>> scheduledObjectiveIdsByDay(List<Objetivo> objetivos, LocalDate from, LocalDate to) {
+        Map<LocalDate, Set<Long>> scheduled = new HashMap<>();
+        for (LocalDate day = from; !day.isAfter(to); day = day.plusDays(1)) {
+            Set<Long> ids = new HashSet<>();
+            for (Objetivo objetivo : objetivos) {
+                if (objetivo == null || objetivo.getId() == null) continue;
+                if (isDueOnDate(objetivo, day)) {
+                    ids.add(objetivo.getId());
+                }
             }
+            scheduled.put(day, ids);
         }
-        return completed;
+        return scheduled;
     }
 
-    private Map<LocalDate, Integer> scheduledByDay(List<Objetivo> objetivos) {
-        Map<LocalDate, Integer> scheduledByDay = new HashMap<>();
-        for (Objetivo objetivo : objetivos) {
-            if (objetivo.getDeadline() == null) continue;
-            LocalDate day = objetivo.getDeadline().toLocalDateTime().toLocalDate();
-            scheduledByDay.put(day, scheduledByDay.getOrDefault(day, 0) + 1);
-        }
-        return scheduledByDay;
-    }
+    private Map<LocalDate, Set<Long>> completedObjectiveIdsByDay(List<Objetivo> objetivos, List<Registro> registros, LocalDate from, LocalDate to) {
+        Map<LocalDate, Set<Long>> scheduledByDay = scheduledObjectiveIdsByDay(objetivos, from, to);
 
-    private Map<LocalDate, Integer> completedByDay(List<Objetivo> objetivos, List<Registro> registros) {
         Map<Long, Objetivo> objetivoById = new HashMap<>();
         for (Objetivo objetivo : objetivos) {
-            if (objetivo.getId() != null) objetivoById.put(objetivo.getId(), objetivo);
+            if (objetivo != null && objetivo.getId() != null) {
+                objetivoById.put(objetivo.getId(), objetivo);
+            }
         }
 
         Map<LocalDate, Set<Long>> completedByDay = new HashMap<>();
+        for (LocalDate day = from; !day.isAfter(to); day = day.plusDays(1)) {
+            completedByDay.put(day, new HashSet<>());
+        }
+
         for (Registro registro : registros) {
             if (registro.getObjetivo() == null || registro.getObjetivo().getId() == null || registro.getFechaRegistro() == null) continue;
             Long objetivoId = registro.getObjetivo().getId();
             Objetivo objetivo = objetivoById.get(objetivoId);
-            if (objetivo == null || objetivo.getDeadline() == null) continue;
+            if (objetivo == null) continue;
 
             LocalDate regDay = registro.getFechaRegistro().toLocalDateTime().toLocalDate();
-            LocalDate dueDay = objetivo.getDeadline().toLocalDateTime().toLocalDate();
-            if (!regDay.equals(dueDay)) continue;
+            if (regDay.isBefore(from) || regDay.isAfter(to)) continue;
+            if (!scheduledByDay.getOrDefault(regDay, Set.of()).contains(objetivoId)) continue;
 
             if (isCompleted(registro, objetivo)) {
-                completedByDay.computeIfAbsent(dueDay, d -> new HashSet<>()).add(objetivoId);
+                completedByDay.computeIfAbsent(regDay, d -> new HashSet<>()).add(objetivoId);
             }
         }
 
+        return completedByDay;
+    }
+
+    private Map<LocalDate, Integer> countByDay(Map<LocalDate, Set<Long>> idsByDay, LocalDate from, LocalDate to) {
         Map<LocalDate, Integer> response = new HashMap<>();
-        for (Map.Entry<LocalDate, Set<Long>> e : completedByDay.entrySet()) {
-            response.put(e.getKey(), e.getValue().size());
+        for (LocalDate day = from; !day.isAfter(to); day = day.plusDays(1)) {
+            response.put(day, idsByDay.getOrDefault(day, Set.of()).size());
         }
         return response;
+    }
+
+    private boolean isDueOnDate(Objetivo objetivo, LocalDate fecha) {
+        if (objetivo == null) return false;
+
+        LocalDate startDate;
+        if (objetivo.getStartDate() != null) {
+            startDate = objetivo.getStartDate().toLocalDateTime().toLocalDate();
+        } else if (objetivo.getDeadline() != null) {
+            startDate = objetivo.getDeadline().toLocalDateTime().toLocalDate();
+        } else {
+            startDate = fecha;
+        }
+
+        if (fecha.isBefore(startDate)) return false;
+
+        int dayMask = objetivo.getDayMask() != null && objetivo.getDayMask() > 0 ? objetivo.getDayMask() : 127;
+        int weekRep = objetivo.getWeekRep() != null && objetivo.getWeekRep() > 0 ? objetivo.getWeekRep() : 1;
+
+        LocalDate startMonday = startDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        LocalDate fechaMonday = fecha.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        long weeksDiff = ChronoUnit.WEEKS.between(startMonday, fechaMonday);
+        if ((weeksDiff % weekRep) != 0) return false;
+
+        int dayIndex = fecha.getDayOfWeek().getValue() - 1;
+        int dayBit = 1 << dayIndex;
+        return (dayMask & dayBit) != 0;
     }
 
     private boolean isCompleted(Registro registro, Objetivo objetivo) {
