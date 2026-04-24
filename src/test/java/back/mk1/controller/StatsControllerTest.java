@@ -66,7 +66,7 @@ public class StatsControllerTest extends TestBase {
         Objetivo o1 = new Objetivo();
         o1.setNombre("A-Obj-1");
         o1.setMeta(metaA1);
-        o1.setDeadline(Timestamp.valueOf(LocalDateTime.parse("2026-01-15T00:00:00")));
+        o1.setStreakDeadline(Timestamp.valueOf(LocalDateTime.parse("2026-01-15T00:00:00")));
         o1.setStartDate(Timestamp.valueOf(LocalDateTime.parse("2026-01-15T00:00:00")));
         o1.setDayMask(1 << 3); // Thursday
         o1.setWeekRep(1);
@@ -76,7 +76,7 @@ public class StatsControllerTest extends TestBase {
         Objetivo o2 = new Objetivo();
         o2.setNombre("A-Obj-2");
         o2.setMeta(metaA1);
-        o2.setDeadline(Timestamp.valueOf(LocalDateTime.parse("2026-01-15T00:00:00")));
+        o2.setStreakDeadline(Timestamp.valueOf(LocalDateTime.parse("2026-01-15T00:00:00")));
         o2.setStartDate(Timestamp.valueOf(LocalDateTime.parse("2026-01-15T00:00:00")));
         o2.setDayMask(1 << 3); // Thursday
         o2.setWeekRep(1);
@@ -86,7 +86,7 @@ public class StatsControllerTest extends TestBase {
         Objetivo o3 = new Objetivo();
         o3.setNombre("A-Obj-3");
         o3.setMeta(metaA2);
-        o3.setDeadline(Timestamp.valueOf(LocalDateTime.parse("2026-01-16T00:00:00")));
+        o3.setStreakDeadline(Timestamp.valueOf(LocalDateTime.parse("2026-01-16T00:00:00")));
         o3.setStartDate(Timestamp.valueOf(LocalDateTime.parse("2026-01-16T00:00:00")));
         o3.setDayMask(1 << 4); // Friday
         o3.setWeekRep(1);
@@ -96,7 +96,7 @@ public class StatsControllerTest extends TestBase {
         Objetivo ob = new Objetivo();
         ob.setNombre("B-Obj-1");
         ob.setMeta(metaB);
-        ob.setDeadline(Timestamp.valueOf(LocalDateTime.parse("2026-01-15T00:00:00")));
+        ob.setStreakDeadline(Timestamp.valueOf(LocalDateTime.parse("2026-01-15T00:00:00")));
         ob.setStartDate(Timestamp.valueOf(LocalDateTime.parse("2026-01-15T00:00:00")));
         ob.setDayMask(1 << 3); // Thursday
         ob.setWeekRep(1);

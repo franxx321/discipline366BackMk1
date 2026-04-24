@@ -103,7 +103,7 @@ public class ObjetivoControllerTest extends TestBase {
         aWithRegister.setNombre("A with register");
         aWithRegister.setUnit("hours");
         aWithRegister.setMetaId(metaAId);
-        aWithRegister.setDeadline(dueDate + " 00:00:00");
+        aWithRegister.setStreakDeadline(dueDate + " 00:00:00");
         aWithRegister.setDayMask(dueDayMask);
         aWithRegister.setWeekRep(1);
         String objAWithRegisterResp = mockMvc.perform(post("/objetivos")
@@ -118,7 +118,7 @@ public class ObjetivoControllerTest extends TestBase {
         aWithoutRegister.setNombre("A without register");
         aWithoutRegister.setUnit("liters");
         aWithoutRegister.setMetaId(metaAId);
-        aWithoutRegister.setDeadline(dueDate + " 00:00:00");
+        aWithoutRegister.setStreakDeadline(dueDate + " 00:00:00");
         aWithoutRegister.setDayMask(dueDayMask);
         aWithoutRegister.setWeekRep(1);
         mockMvc.perform(post("/objetivos")
@@ -131,7 +131,7 @@ public class ObjetivoControllerTest extends TestBase {
         bObjective.setNombre("B objective");
         bObjective.setUnit("kg");
         bObjective.setMetaId(metaBId);
-        bObjective.setDeadline(dueDate + " 00:00:00");
+        bObjective.setStreakDeadline(dueDate + " 00:00:00");
         bObjective.setDayMask(dueDayMask);
         bObjective.setWeekRep(1);
         mockMvc.perform(post("/objetivos")
@@ -144,7 +144,7 @@ public class ObjetivoControllerTest extends TestBase {
         aInactiveWeek.setNombre("A inactive week");
         aInactiveWeek.setUnit("reps");
         aInactiveWeek.setMetaId(metaAId);
-        aInactiveWeek.setDeadline(dueDate + " 00:00:00");
+        aInactiveWeek.setStreakDeadline(dueDate + " 00:00:00");
         aInactiveWeek.setDayMask(dueDayMask);
         aInactiveWeek.setWeekRep(2);
         mockMvc.perform(post("/objetivos")

@@ -410,8 +410,8 @@ public class StatsService {
         LocalDate startDate;
         if (objetivo.getStartDate() != null) {
             startDate = objetivo.getStartDate().toLocalDateTime().toLocalDate();
-        } else if (objetivo.getDeadline() != null) {
-            startDate = objetivo.getDeadline().toLocalDateTime().toLocalDate();
+        } else if (objetivo.getStreakDeadline() != null) {
+            startDate = objetivo.getStreakDeadline().toLocalDateTime().toLocalDate();
         } else {
             startDate = fecha;
         }

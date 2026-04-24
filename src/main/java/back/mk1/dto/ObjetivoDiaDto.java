@@ -13,7 +13,8 @@ public class ObjetivoDiaDto {
     private Long objetivoId;
     private String nombre;
     private String unit;
-    private String deadline;
+    private String streakDeadline;
+    private String completionDeadline;
     private Long metaId;
     private RegistroDto registro;
 
@@ -24,7 +25,8 @@ public class ObjetivoDiaDto {
         dto.setObjetivoId(objetivo.getId());
         dto.setNombre(objetivo.getNombre());
         dto.setUnit(objetivo.getUnit());
-        if (objetivo.getDeadline() != null) dto.setDeadline(objetivo.getDeadline().toString());
+        if (objetivo.getStreakDeadline() != null) dto.setStreakDeadline(objetivo.getStreakDeadline().toString());
+        if (objetivo.getCompletionDeadline() != null) dto.setCompletionDeadline(objetivo.getCompletionDeadline().toString());
         if (objetivo.getMeta() != null) dto.setMetaId(objetivo.getMeta().getId());
         dto.setRegistro(RegistroDto.fromEntity(registro));
         return dto;

@@ -216,6 +216,7 @@ Content-Type: application/json
 
 {
   "nombre": "Run 5k",
+  "type": "DAILY_QUOTA",
   "unit": "km",
   "deadline": "2026-05-01 00:00:00",
   "metaId": 1
@@ -238,7 +239,7 @@ Edge cases:
 - Not found -> `404 Not Found`
 
 ### `GET /objetivos/meta/{metaId}/light`
-Return objetivos for a meta using `ObjetivoLightDto` (`id`, `deadline`, `dayMask`, `targetValue`, `unit`, `weekRep`).
+Return objetivos for a meta using `ObjetivoLightDto` (`id`, `deadline`, `dayMask`, `targetValue`, `unit`, `weekRep`, `type`).
 
 Authorization and ownership checks:
 - `401 Unauthorized` if current user id cannot be resolved
@@ -262,7 +263,8 @@ Response example:
     "dayMask": 127,
     "targetValue": 10.0,
     "unit": "km",
-    "weekRep": 1
+    "weekRep": 1,
+    "type": "DAILY_QUOTA"
   }
 ]
 ```
@@ -531,4 +533,3 @@ Validation:
 5. Streak service updates objective deadline and possibly increments `meta.currentStreak`
 
 This is the standard path your streak tests are validating.
-

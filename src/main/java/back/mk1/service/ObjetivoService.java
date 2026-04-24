@@ -48,7 +48,7 @@ public class ObjetivoService {
         List<Objetivo> objetivos = objetivoRepository
                 .findByMetaUsuarioId(usuarioId).stream()
                 .filter(o -> isDueOnDate(o, fecha))
-                .sorted(Comparator.comparing(Objetivo::getDeadline, Comparator.nullsLast(Comparator.naturalOrder())))
+                .sorted(Comparator.comparing(Objetivo::getStreakDeadline, Comparator.nullsLast(Comparator.naturalOrder())))
                 .toList();
         if (objetivos.isEmpty()) return List.of();
 

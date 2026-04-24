@@ -1,4 +1,4 @@
-penapi: 3.0.3
+openapi: 3.0.3
 info:
   title: MK1 Backend API
   version: 1.0.0
@@ -159,6 +159,8 @@ components:
           type: string
         weekRep:
           type: integer
+        type:
+          type: string
 
     RegistroDto:
       type: object
@@ -948,4 +950,3 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Unauthorized
-

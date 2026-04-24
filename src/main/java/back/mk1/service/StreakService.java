@@ -1,6 +1,7 @@
 package back.mk1.service;
 import back.mk1.domain.Meta;
 import back.mk1.domain.Objetivo;
+import back.mk1.domain.ObjetivoType;
 import back.mk1.domain.Registro;
 import back.mk1.repository.MetaRepository;
 import back.mk1.repository.ObjetivoRepository;
@@ -20,10 +21,13 @@ public class StreakService {
     private final MetaRepository metaRepository;
     @Transactional
     public void processRegistroUpdate(Registro registro) {
-        if (registro == null || registro.getObjetivo() == null || registro.getObjetivo().getMeta() == null) {
+        if (registro == null || registro.getObjetivo() == null) {
             return;
         }
-        Objetivo objetivo = registro.getObjetivo();
+        Objetivo objetivo = objetivoRepository.findWithMetaById(registro.getObjetivo().getId()).orElse(null);
+        if (objetivo == null || objetivo.getMeta() == null) {
+            return;
+        }
         Meta meta = objetivo.getMeta();
         boolean metaModified = false;
         LocalDate today = registro.getFechaRegistro() != null 
@@ -34,47 +38,54 @@ public class StreakService {
         // StartOfDay(D + 1) - used for checking if completed today
         Timestamp startOfTomorrow = Timestamp.valueOf(LocalDateTime.of(today.plusDays(1), LocalTime.MIDNIGHT));
         // Step 1: Check & Reset Broken Streaks (The "Catch Up" Phase)
-        List<Objetivo> overdueObjectives = objetivoRepository.findByMetaIdAndDeadlineLessThanEqual(meta.getId(), startOfToday);
+        // deadline = startOfDay(D+1) means objective was due on day D.
+        // If deadline <= startOfToday, day D was yesterday or earlier — genuinely overdue.
+        List<Objetivo> overdueObjectives = objetivoRepository.findByMetaIdAndStreakDeadlineLessThanEqual(meta.getId(), startOfToday);
         if (!overdueObjectives.isEmpty()) {
             boolean genuineOverdue = false;
             for (Objetivo overdue : overdueObjectives) {
-                // If it is genuinely before today, the streak broke.
-                if (overdue.getDeadline() != null && overdue.getDeadline().before(startOfToday)) {
+                if (overdue.getStreakDeadline() != null && !overdue.getStreakDeadline().after(startOfToday)) {
                     genuineOverdue = true;
                     break;
                 }
             }
             if (genuineOverdue) {
-                meta.setCurrentStreak(0); // Streak broken
+                meta.setCurrentStreak(0);
                 metaModified = true;
             }
             for (Objetivo overdue : overdueObjectives) {
-                // Only push deadline if it was actually in the past (before today)
-                if (overdue.getDeadline() != null && overdue.getDeadline().before(startOfToday)) {
+                if (overdue.getStreakDeadline() != null && !overdue.getStreakDeadline().after(startOfToday)) {
                     LocalDate nextValid = calculateNextValidDay(overdue, today);
-                    overdue.setDeadline(Timestamp.valueOf(LocalDateTime.of(nextValid.plusDays(1), LocalTime.MIDNIGHT)));
+                    overdue.setStreakDeadline(Timestamp.valueOf(LocalDateTime.of(nextValid.plusDays(1), LocalTime.MIDNIGHT)));
                     objetivoRepository.save(overdue);
                 }
             }
-            objetivoRepository.flush(); // Ensure updates are pushed to DB before Step 3 counts
+            objetivoRepository.flush();
         }
         // Step 2: Evaluate Today's Register
-        boolean targetMet = registro.getQuantity() != null && registro.getQuantity() >= objetivo.getTargetValue();
+        boolean targetMet = false;
+        if (objetivo.getType() == ObjetivoType.LONG_TERM_MILESTONE) {
+            targetMet = true; // existence of a registro is enough
+        } else {
+            targetMet = registro.getQuantity() != null && objetivo.getTargetValue() != null
+                    && registro.getQuantity() >= objetivo.getTargetValue();
+        }
+
         if (targetMet) {
-            LocalDate currentDeadlineDate = objetivo.getDeadline() != null
-                    ? objetivo.getDeadline().toLocalDateTime().toLocalDate()
+            LocalDate currentDeadlineDate = objetivo.getStreakDeadline() != null
+                    ? objetivo.getStreakDeadline().toLocalDateTime().toLocalDate()
                     : null;
             // If deadline <= StartOfDay(D+1) it means it hasn't been pushed to the future yet.
             if (currentDeadlineDate == null || !currentDeadlineDate.isAfter(today.plusDays(1))) {
                 LocalDate nextValid = calculateNextValidDay(objetivo, today.plusDays(1));
-                objetivo.setDeadline(Timestamp.valueOf(LocalDateTime.of(nextValid.plusDays(1), LocalTime.MIDNIGHT)));
+                objetivo.setStreakDeadline(Timestamp.valueOf(LocalDateTime.of(nextValid.plusDays(1), LocalTime.MIDNIGHT)));
                 objetivoRepository.save(objetivo);
                 objetivoRepository.flush(); // FLUSH is critical here for JPA!
             }
         }
         // Step 3: Evaluate the Goal (Meta) Streak Increment
         // This query counts how many objectives have deadline <= tomorrow.
-        long pendingTodayCount = objetivoRepository.countByMetaIdAndDeadlineLessThanEqual(meta.getId(), startOfTomorrow);
+        long pendingTodayCount = objetivoRepository.countByMetaIdAndStreakDeadlineLessThanEqual(meta.getId(), startOfTomorrow);
         if (pendingTodayCount == 0) {
             LocalDate lastStreakLocalDate = meta.getLastStreakDay() != null 
                     ? meta.getLastStreakDay().toLocalDateTime().toLocalDate() 
@@ -106,16 +117,13 @@ public class StreakService {
         int fromDayOfWeek = fromDate.getDayOfWeek().getValue() - 1; // 0 (Mon) to 6 (Sun)
         int firstDayOfWeekBit = Integer.numberOfTrailingZeros(dayMask); // The first day scheduled in any week
         if (weekCycle == 0) {
-            // To exclude today, we shift by fromDayOfWeek + 1
-            if (fromDayOfWeek < 6) {
-                int remainingDaysMask = dayMask >> (fromDayOfWeek + 1);
-                if (remainingDaysMask > 0) {
-                    int daysToWait = Integer.numberOfTrailingZeros(remainingDaysMask) + 1;
-                    return fromDate.plusDays(daysToWait);
-                }
+            // Include fromDate: shift by fromDayOfWeek (not +1) so fromDate's bit is considered
+            int remainingDaysMask = dayMask >> fromDayOfWeek;
+            if (remainingDaysMask > 0) {
+                int daysToWait = Integer.numberOfTrailingZeros(remainingDaysMask);
+                return fromDate.plusDays(daysToWait);
             }
-            // Jump to next active week. Distance is weekRep weeks.
-            // Start from fromMonday, add weekRep weeks, then add firstDayOfWeekBit days
+            // No valid day on or after fromDate in this active week — jump to next active week
             return fromMonday.plusWeeks(weekRep).plusDays(firstDayOfWeekBit);
         } else {
             int weeksToWait = weekRep - weekCycle;

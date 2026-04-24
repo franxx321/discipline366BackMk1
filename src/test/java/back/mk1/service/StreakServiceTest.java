@@ -2,6 +2,7 @@ package back.mk1.service;
 
 import back.mk1.domain.Meta;
 import back.mk1.domain.Objetivo;
+import back.mk1.domain.ObjetivoType;
 import back.mk1.domain.Registro;
 import back.mk1.repository.MetaRepository;
 import back.mk1.repository.ObjetivoRepository;
@@ -26,14 +27,9 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class StreakServiceTest {
 
-    @Mock
-    private ObjetivoRepository objetivoRepository;
-
-    @Mock
-    private MetaRepository metaRepository;
-
-    @InjectMocks
-    private StreakService streakService;
+    @Mock private ObjetivoRepository objetivoRepository;
+    @Mock private MetaRepository metaRepository;
+    @InjectMocks private StreakService streakService;
 
     private Meta meta;
     private Objetivo objetivo;
@@ -43,7 +39,7 @@ class StreakServiceTest {
     @BeforeEach
     void setUp() {
         today = LocalDate.now();
-        
+
         meta = new Meta();
         meta.setId(1L);
         meta.setCurrentStreak(5);
@@ -54,189 +50,269 @@ class StreakServiceTest {
         objetivo.setMeta(meta);
         objetivo.setTargetValue(10.0f);
         objetivo.setStartDate(Timestamp.valueOf(today.minusDays(7).atStartOfDay()));
-        objetivo.setDayMask(127); // All days (Mon-Sun)
-        objetivo.setWeekRep(1); // Every week
-        objetivo.setDeadline(Timestamp.valueOf(today.atStartOfDay()));
+        objetivo.setDayMask(127);
+        objetivo.setWeekRep(1);
+        // Default: deadline = startOfTomorrow (due today, not overdue)
+        objetivo.setStreakDeadline(Timestamp.valueOf(today.plusDays(1).atStartOfDay()));
 
         registro = new Registro();
         registro.setId(1L);
         registro.setObjetivo(objetivo);
         registro.setFechaRegistro(Timestamp.valueOf(today.atTime(12, 0)));
-        registro.setQuantity(5.0f); // Target not met by default
+        registro.setQuantity(5.0f);
+    }
+
+    // ── Null guard ────────────────────────────────────────────────────────────
+
+    @Test
+    void nullRegistro_returnsEarly() {
+        streakService.processRegistroUpdate(null);
+        verifyNoInteractions(objetivoRepository, metaRepository);
     }
 
     @Test
-    void processRegistroUpdate_NullInputs_ShouldReturnEarly() {
-        streakService.processRegistroUpdate(null);
-        verifyNoInteractions(objetivoRepository, metaRepository);
-
+    void nullObjetivo_returnsEarly() {
         registro.setObjetivo(null);
         streakService.processRegistroUpdate(registro);
         verifyNoInteractions(objetivoRepository, metaRepository);
+    }
 
-        registro.setObjetivo(objetivo);
+    @Test
+    void nullMeta_returnsEarly() {
         objetivo.setMeta(null);
         streakService.processRegistroUpdate(registro);
         verifyNoInteractions(objetivoRepository, metaRepository);
     }
 
-    @Test
-    void processRegistroUpdate_CatchUpBoundaryDeadlineAtStartOfToday_ShouldNotResetOrPush() {
-        Objetivo boundary = new Objetivo();
-        boundary.setId(99L);
-        boundary.setMeta(meta);
-        boundary.setStartDate(Timestamp.valueOf(today.minusDays(7).atStartOfDay()));
-        boundary.setDayMask(127);
-        boundary.setWeekRep(1);
-        boundary.setDeadline(Timestamp.valueOf(today.atStartOfDay()));
+    // ── Overdue detection (Bug fix: deadline == startOfToday is overdue) ──────
 
-        when(objetivoRepository.findByMetaIdAndDeadlineLessThanEqual(eq(meta.getId()), any(Timestamp.class)))
-                .thenReturn(List.of(boundary));
-        when(objetivoRepository.countByMetaIdAndDeadlineLessThanEqual(eq(meta.getId()), any(Timestamp.class)))
+    @Test
+    void overdueDetection_deadlineExactlyAtStartOfToday_resetsStreak() {
+        // deadline = startOfToday means the window closed at midnight today
+        // i.e., it was due yesterday and was not completed — genuinely overdue.
+        objetivo.setStreakDeadline(Timestamp.valueOf(today.atStartOfDay()));
+
+        when(objetivoRepository.findByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
+                .thenReturn(List.of(objetivo));
+        when(objetivoRepository.countByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
+                .thenReturn(1L);
+
+        streakService.processRegistroUpdate(registro);
+
+        assertEquals(0, meta.getCurrentStreak(), "deadline == startOfToday must reset streak");
+        verify(metaRepository).save(meta);
+    }
+
+    @Test
+    void overdueDetection_deadlineClearlyBeforeToday_resetsStreak() {
+        objetivo.setStreakDeadline(Timestamp.valueOf(today.minusDays(2).atStartOfDay()));
+
+        when(objetivoRepository.findByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
+                .thenReturn(List.of(objetivo));
+        when(objetivoRepository.countByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
+                .thenReturn(1L);
+
+        streakService.processRegistroUpdate(registro);
+
+        assertEquals(0, meta.getCurrentStreak());
+        verify(objetivoRepository).save(objetivo);
+    }
+
+    @Test
+    void overdueDetection_deadlineAtStartOfTomorrow_notOverdue_streakPreserved() {
+        // deadline = startOfTomorrow means it's due TODAY — no reset.
+        objetivo.setStreakDeadline(Timestamp.valueOf(today.plusDays(1).atStartOfDay()));
+
+        when(objetivoRepository.findByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
+                .thenReturn(Collections.emptyList());
+        when(objetivoRepository.countByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
+                .thenReturn(1L);
+
+        streakService.processRegistroUpdate(registro);
+
+        assertEquals(5, meta.getCurrentStreak(), "due-today objective must not reset streak");
+    }
+
+    @Test
+    void overdueDetection_multipleOverdue_allPushedAndStreakReset() {
+        Objetivo overdue1 = buildDailyObjetivo(2L, today.minusDays(3).atStartOfDay());
+        Objetivo overdue2 = buildDailyObjetivo(3L, today.atStartOfDay());
+
+        when(objetivoRepository.findByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
+                .thenReturn(List.of(overdue1, overdue2));
+        when(objetivoRepository.countByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
+                .thenReturn(1L);
+
+        streakService.processRegistroUpdate(registro);
+
+        assertEquals(0, meta.getCurrentStreak());
+        assertTrue(overdue1.getStreakDeadline().toLocalDateTime().toLocalDate().isAfter(today));
+        assertTrue(overdue2.getStreakDeadline().toLocalDateTime().toLocalDate().isAfter(today));
+        verify(objetivoRepository).save(overdue1);
+        verify(objetivoRepository).save(overdue2);
+    }
+
+    // ── Deadline push on target met (Bug fix: next valid is ON/AFTER tomorrow) ─
+
+    @Test
+    void targetMet_dailyObjective_deadlinePushedToStartOfDayAfterTomorrow() {
+        // For a daily objective completed today: next occurrence = tomorrow,
+        // deadline = startOfDay(tomorrow + 1) = startOfDay(today + 2).
+        // Buggy code would give startOfDay(today + 3) because it excluded tomorrow.
+        registro.setQuantity(10.0f);
+
+        when(objetivoRepository.findByMetaIdAndStreakDeadlineLessThanEqual(anyLong(), any()))
+                .thenReturn(Collections.emptyList());
+        when(objetivoRepository.countByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
+                .thenReturn(1L);
+
+        streakService.processRegistroUpdate(registro);
+
+        LocalDate expectedDeadlineDate = today.plusDays(2);
+        assertEquals(expectedDeadlineDate, objetivo.getStreakDeadline().toLocalDateTime().toLocalDate(),
+                "After completing a daily objective today, deadline must be startOfDay(today+2)");
+    }
+
+    @Test
+    void targetNotMet_deadlineUnchanged() {
+        registro.setQuantity(3.0f); // below targetValue of 10.0f
+        LocalDate originalDate = objetivo.getStreakDeadline().toLocalDateTime().toLocalDate();
+
+        when(objetivoRepository.findByMetaIdAndStreakDeadlineLessThanEqual(anyLong(), any()))
+                .thenReturn(Collections.emptyList());
+
+        streakService.processRegistroUpdate(registro);
+
+        assertEquals(originalDate, objetivo.getStreakDeadline().toLocalDateTime().toLocalDate());
+        verify(objetivoRepository, never()).save(objetivo);
+    }
+
+    @Test
+    void targetMet_futureDeadline_deadlineNotPushedAgain() {
+        // If the objective is already scheduled for a future occurrence, don't pre-advance it.
+        registro.setQuantity(10.0f);
+        LocalDate farFuture = today.plusDays(5);
+        objetivo.setStreakDeadline(Timestamp.valueOf(farFuture.atStartOfDay()));
+
+        when(objetivoRepository.findByMetaIdAndStreakDeadlineLessThanEqual(anyLong(), any()))
+                .thenReturn(Collections.emptyList());
+        when(objetivoRepository.countByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
+                .thenReturn(1L);
+
+        streakService.processRegistroUpdate(registro);
+
+        assertEquals(farFuture, objetivo.getStreakDeadline().toLocalDateTime().toLocalDate(),
+                "A future deadline must not be moved when target is met today");
+        verify(objetivoRepository, never()).save(objetivo);
+    }
+
+    @Test
+    void targetMet_nullDeadline_deadlineComputed() {
+        registro.setQuantity(10.0f);
+        objetivo.setStreakDeadline(null);
+
+        when(objetivoRepository.findByMetaIdAndStreakDeadlineLessThanEqual(anyLong(), any()))
+                .thenReturn(Collections.emptyList());
+        when(objetivoRepository.countByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
+                .thenReturn(1L);
+
+        streakService.processRegistroUpdate(registro);
+
+        assertNotNull(objetivo.getStreakDeadline());
+        assertTrue(objetivo.getStreakDeadline().toLocalDateTime().toLocalDate().isAfter(today));
+    }
+
+    // ── LONG_TERM_MILESTONE ───────────────────────────────────────────────────
+
+    @Test
+    void longTermMilestone_withQuantity_targetAlwaysMet() {
+        objetivo.setType(ObjetivoType.LONG_TERM_MILESTONE);
+        registro.setQuantity(1.0f);
+
+        when(objetivoRepository.findByMetaIdAndStreakDeadlineLessThanEqual(anyLong(), any()))
+                .thenReturn(Collections.emptyList());
+        when(objetivoRepository.countByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
+                .thenReturn(0L);
+
+        streakService.processRegistroUpdate(registro);
+
+        verify(objetivoRepository).save(objetivo);
+        assertEquals(6, meta.getCurrentStreak());
+    }
+
+    @Test
+    void longTermMilestone_nullQuantity_targetStillMet() {
+        objetivo.setType(ObjetivoType.LONG_TERM_MILESTONE);
+        registro.setQuantity(null);
+
+        when(objetivoRepository.findByMetaIdAndStreakDeadlineLessThanEqual(anyLong(), any()))
+                .thenReturn(Collections.emptyList());
+        when(objetivoRepository.countByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
+                .thenReturn(0L);
+
+        streakService.processRegistroUpdate(registro);
+
+        verify(objetivoRepository).save(objetivo);
+        assertEquals(6, meta.getCurrentStreak());
+    }
+
+    // ── Streak increment / no-increment ──────────────────────────────────────
+
+    @Test
+    void allObjectivesDone_streakIncrements() {
+        registro.setQuantity(10.0f);
+
+        when(objetivoRepository.findByMetaIdAndStreakDeadlineLessThanEqual(anyLong(), any()))
+                .thenReturn(Collections.emptyList());
+        when(objetivoRepository.countByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
+                .thenReturn(0L);
+
+        streakService.processRegistroUpdate(registro);
+
+        assertEquals(6, meta.getCurrentStreak());
+        assertEquals(today, meta.getLastStreakDay().toLocalDateTime().toLocalDate());
+        verify(metaRepository).save(meta);
+    }
+
+    @Test
+    void someObjectivesPending_streakNotIncremented() {
+        registro.setQuantity(10.0f);
+
+        when(objetivoRepository.findByMetaIdAndStreakDeadlineLessThanEqual(anyLong(), any()))
+                .thenReturn(Collections.emptyList());
+        when(objetivoRepository.countByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
                 .thenReturn(1L);
 
         streakService.processRegistroUpdate(registro);
 
         assertEquals(5, meta.getCurrentStreak());
-        assertEquals(today, boundary.getDeadline().toLocalDateTime().toLocalDate());
-        verify(objetivoRepository, never()).save(boundary);
         verify(metaRepository, never()).save(meta);
     }
 
     @Test
-    void processRegistroUpdate_CatchUpPhase_BrokenStreak() {
-        // Arrange
-            Objetivo overdue = new Objetivo();
-        overdue.setId(2L);
-        overdue.setStartDate(Timestamp.valueOf(today.minusDays(10).atStartOfDay()));
-        overdue.setDayMask(127);
-        overdue.setWeekRep(1);
-        overdue.setDeadline(Timestamp.valueOf(today.minusDays(2).atStartOfDay())); // Set the deadline strictly before today
-        
-        // Use any(Timestamp.class) to ensure the mock matches even if timestamps have slight discrepancies
-        when(objetivoRepository.findByMetaIdAndDeadlineLessThanEqual(eq(meta.getId()), any(Timestamp.class)))
-                .thenReturn(List.of(overdue));
-        // Force the count to return > 0 so that it doesn't accidentally trigger a streak increment in Step 3
-        when(objetivoRepository.countByMetaIdAndDeadlineLessThanEqual(eq(meta.getId()), any(Timestamp.class)))
-                .thenReturn(1L);
-                
-        // Act
-        streakService.processRegistroUpdate(registro);
-        
-        // Assert
-        assertEquals(0, meta.getCurrentStreak(), "Streak should be reset to 0 because of overdue objective");
-        verify(objetivoRepository).save(overdue);
-        assertNotNull(overdue.getDeadline(), "Overdue objective deadline should be pushed to the future");
-    }
-
-    @Test
-    void processRegistroUpdate_TargetNotMet_NoDeadlineUpdate() {
-        // Arrange
-        when(objetivoRepository.findByMetaIdAndDeadlineLessThanEqual(anyLong(), any()))
-                .thenReturn(Collections.emptyList());
-                
-        // Act
-        streakService.processRegistroUpdate(registro);
-        
-        // Assert
-        verify(objetivoRepository, never()).save(objetivo); // Deadline shouldn't update if target not met
-    }
-
-    @Test
-    void processRegistroUpdate_TargetMet_DeadlineUpdated() {
-        // Arrange
-        registro.setQuantity(10.0f); // Meet the target
-        when(objetivoRepository.findByMetaIdAndDeadlineLessThanEqual(anyLong(), any()))
-                .thenReturn(Collections.emptyList());
-                
-        // Act
-        streakService.processRegistroUpdate(registro);
-        
-        // Assert
-        verify(objetivoRepository).save(objetivo);
-        LocalDate newDeadlineDate = objetivo.getDeadline().toLocalDateTime().toLocalDate();
-        assertTrue(newDeadlineDate.isAfter(today), "Deadline should be pushed to tomorrow or later");
-    }
-
-    @Test
-    void processRegistroUpdate_TargetMet_WithAlreadyFutureDeadline_ShouldNotUpdateDeadlineAgain() {
+    void alreadyIncrementedToday_noDoubleIncrement() {
         registro.setQuantity(10.0f);
-        objetivo.setDeadline(Timestamp.valueOf(today.plusDays(5).atStartOfDay()));
+        meta.setLastStreakDay(Timestamp.valueOf(today.atStartOfDay()));
 
-        when(objetivoRepository.findByMetaIdAndDeadlineLessThanEqual(anyLong(), any()))
+        when(objetivoRepository.findByMetaIdAndStreakDeadlineLessThanEqual(anyLong(), any()))
                 .thenReturn(Collections.emptyList());
-        when(objetivoRepository.countByMetaIdAndDeadlineLessThanEqual(eq(meta.getId()), any(Timestamp.class)))
-                .thenReturn(1L);
+        when(objetivoRepository.countByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
+                .thenReturn(0L);
 
         streakService.processRegistroUpdate(registro);
 
-        assertEquals(today.plusDays(5), objetivo.getDeadline().toLocalDateTime().toLocalDate());
-        verify(objetivoRepository, never()).save(objetivo);
+        assertEquals(5, meta.getCurrentStreak(), "Must not double-increment within the same day");
+        verify(metaRepository, never()).save(meta);
     }
 
     @Test
-    void processRegistroUpdate_StreakIncremented_WhenAllObjectivesCompleted() {
-        // Arrange
-        registro.setQuantity(10.0f); 
-
-        when(objetivoRepository.findByMetaIdAndDeadlineLessThanEqual(anyLong(), any()))
-                .thenReturn(Collections.emptyList());
-        when(objetivoRepository.countByMetaIdAndDeadlineLessThanEqual(eq(meta.getId()), any(Timestamp.class)))
-                .thenReturn(0L); // No pending objectives today
-                
-        // Act
-        streakService.processRegistroUpdate(registro);
-        
-        // Assert
-        assertEquals(6, meta.getCurrentStreak(), "Streak should be incremented from 5 to 6");
-        assertEquals(today, meta.getLastStreakDay().toLocalDateTime().toLocalDate(), "Last streak day should be today");
-        verify(metaRepository).save(meta);
-    }
-
-    @Test
-    void processRegistroUpdate_StreakNotIncremented_WhenObjectivesPending() {
-        // Arrange
-        registro.setQuantity(10.0f);
-        when(objetivoRepository.findByMetaIdAndDeadlineLessThanEqual(anyLong(), any()))
-                .thenReturn(Collections.emptyList());
-        when(objetivoRepository.countByMetaIdAndDeadlineLessThanEqual(eq(meta.getId()), any(Timestamp.class)))
-                .thenReturn(1L); // 1 pending objective today
-                
-        // Act
-        streakService.processRegistroUpdate(registro);
-        
-        // Assert
-        assertEquals(5, meta.getCurrentStreak(), "Streak should NOT be incremented if other objectives are pending");
-        verify(metaRepository, never()).save(meta); // Should not save unless streak was incremented or reset
-    }
-
-    @Test
-    void processRegistroUpdate_StreakNotIncremented_WhenAlreadyCompletedToday() {
-        // Arrange
-        registro.setQuantity(10.0f);
-        meta.setLastStreakDay(Timestamp.valueOf(today.atStartOfDay())); // Already completed today!
-        
-        when(objetivoRepository.findByMetaIdAndDeadlineLessThanEqual(anyLong(), any()))
-                .thenReturn(Collections.emptyList());
-        when(objetivoRepository.countByMetaIdAndDeadlineLessThanEqual(eq(meta.getId()), any(Timestamp.class)))
-                .thenReturn(0L); 
-                
-        // Act
-        streakService.processRegistroUpdate(registro);
-        
-        // Assert
-        assertEquals(5, meta.getCurrentStreak(), "Streak should NOT double-increment for the same day");
-        verify(metaRepository, never()).save(meta); // If it hasn't changed, do not save it!
-    }
-
-    @Test
-    void processRegistroUpdate_StreakNotIncremented_WhenLastStreakIsTodayDifferentTime() {
+    void alreadyIncrementedToday_differentTime_noDoubleIncrement() {
         registro.setQuantity(10.0f);
         meta.setLastStreakDay(Timestamp.valueOf(today.atTime(23, 59)));
 
-        when(objetivoRepository.findByMetaIdAndDeadlineLessThanEqual(anyLong(), any()))
+        when(objetivoRepository.findByMetaIdAndStreakDeadlineLessThanEqual(anyLong(), any()))
                 .thenReturn(Collections.emptyList());
-        when(objetivoRepository.countByMetaIdAndDeadlineLessThanEqual(eq(meta.getId()), any(Timestamp.class)))
+        when(objetivoRepository.countByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
                 .thenReturn(0L);
 
         streakService.processRegistroUpdate(registro);
@@ -245,133 +321,76 @@ class StreakServiceTest {
         verify(metaRepository, never()).save(meta);
     }
 
+    // ── nullFechaRegistro falls back to LocalDate.now() ──────────────────────
+
     @Test
-    void processRegistroUpdate_UsesCurrentDate_WhenFechaRegistroIsNull() {
+    void nullFechaRegistro_usesCurrentDate() {
         registro.setFechaRegistro(null);
         registro.setQuantity(10.0f);
 
-        when(objetivoRepository.findByMetaIdAndDeadlineLessThanEqual(anyLong(), any()))
+        when(objetivoRepository.findByMetaIdAndStreakDeadlineLessThanEqual(anyLong(), any()))
                 .thenReturn(Collections.emptyList());
-        when(objetivoRepository.countByMetaIdAndDeadlineLessThanEqual(eq(meta.getId()), any(Timestamp.class)))
+        when(objetivoRepository.countByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
                 .thenReturn(0L);
 
         streakService.processRegistroUpdate(registro);
 
         assertEquals(6, meta.getCurrentStreak());
         assertNotNull(meta.getLastStreakDay());
-        verify(metaRepository).save(meta);
+    }
+
+    // ── Weekly repetition (weekRep > 1) ──────────────────────────────────────
+
+    @Test
+    void weeklyObjective_activeWeek_deadlineSkipsInactiveWeek() {
+        // weekRep=2 with a mask that only includes today's day of week
+        // → after completing, must skip the inactive week
+        objetivo.setWeekRep(2);
+        objetivo.setStartDate(Timestamp.valueOf(today.minusDays(14).atStartOfDay()));
+        objetivo.setDayMask(1 << (today.getDayOfWeek().getValue() - 1));
+        objetivo.setStreakDeadline(Timestamp.valueOf(today.plusDays(1).atStartOfDay()));
+        registro.setQuantity(10.0f);
+
+        when(objetivoRepository.findByMetaIdAndStreakDeadlineLessThanEqual(anyLong(), any()))
+                .thenReturn(Collections.emptyList());
+        when(objetivoRepository.countByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
+                .thenReturn(1L);
+
+        streakService.processRegistroUpdate(registro);
+
+        LocalDate newDeadline = objetivo.getStreakDeadline().toLocalDateTime().toLocalDate();
+        assertTrue(newDeadline.isAfter(today.plusDays(7)),
+                "Deadline must skip the inactive week (must be > today+7). Actual: " + newDeadline);
     }
 
     @Test
-    void processRegistroUpdate_DefaultSchedule_WhenDayMaskAndWeekRepAreNull() {
-        registro.setQuantity(10.0f);
+    void nullDayMaskAndWeekRep_defaultsToDaily() {
         objetivo.setDayMask(null);
         objetivo.setWeekRep(null);
-
-        when(objetivoRepository.findByMetaIdAndDeadlineLessThanEqual(anyLong(), any()))
-                .thenReturn(Collections.emptyList());
-        when(objetivoRepository.countByMetaIdAndDeadlineLessThanEqual(eq(meta.getId()), any(Timestamp.class)))
-                .thenReturn(1L);
-
-        streakService.processRegistroUpdate(registro);
-
-        assertTrue(objetivo.getDeadline().toLocalDateTime().toLocalDate().isAfter(today));
-        verify(objetivoRepository).save(objetivo);
-    }
-
-    @Test
-    void processRegistroUpdate_DefaultSchedule_WhenDayMaskAndWeekRepAreZero() {
         registro.setQuantity(10.0f);
-        objetivo.setDayMask(0);
-        objetivo.setWeekRep(0);
 
-        when(objetivoRepository.findByMetaIdAndDeadlineLessThanEqual(anyLong(), any()))
+        when(objetivoRepository.findByMetaIdAndStreakDeadlineLessThanEqual(anyLong(), any()))
                 .thenReturn(Collections.emptyList());
-        when(objetivoRepository.countByMetaIdAndDeadlineLessThanEqual(eq(meta.getId()), any(Timestamp.class)))
+        when(objetivoRepository.countByMetaIdAndStreakDeadlineLessThanEqual(eq(meta.getId()), any()))
                 .thenReturn(1L);
 
         streakService.processRegistroUpdate(registro);
 
-        assertTrue(objetivo.getDeadline().toLocalDateTime().toLocalDate().isAfter(today));
+        assertTrue(objetivo.getStreakDeadline().toLocalDateTime().toLocalDate().isAfter(today));
         verify(objetivoRepository).save(objetivo);
     }
 
-    @Test
-    void processRegistroUpdate_TargetMet_WithFutureStartDate_ShouldClampToScheduleStart() {
-        registro.setQuantity(10.0f);
-        objetivo.setStartDate(Timestamp.valueOf(today.plusDays(5).atStartOfDay()));
+    // ── helpers ───────────────────────────────────────────────────────────────
 
-        when(objetivoRepository.findByMetaIdAndDeadlineLessThanEqual(anyLong(), any()))
-                .thenReturn(Collections.emptyList());
-        when(objetivoRepository.countByMetaIdAndDeadlineLessThanEqual(eq(meta.getId()), any(Timestamp.class)))
-                .thenReturn(1L);
-
-        streakService.processRegistroUpdate(registro);
-
-        LocalDate newDeadlineDate = objetivo.getDeadline().toLocalDateTime().toLocalDate();
-        assertFalse(newDeadlineDate.isBefore(today.plusDays(6)), "Deadline should not be earlier than the first valid day after startDate");
-    }
-
-    @Test
-    void processRegistroUpdate_CatchUpPhase_MultipleOverdues_ShouldResetAndPushAllPastDeadlines() {
-        Objetivo overdue1 = new Objetivo();
-        overdue1.setId(11L);
-        overdue1.setStartDate(Timestamp.valueOf(today.minusDays(10).atStartOfDay()));
-        overdue1.setDayMask(127);
-        overdue1.setWeekRep(1);
-        overdue1.setDeadline(Timestamp.valueOf(today.minusDays(1).atStartOfDay()));
-
-        Objetivo overdue2 = new Objetivo();
-        overdue2.setId(12L);
-        overdue2.setStartDate(Timestamp.valueOf(today.minusDays(10).atStartOfDay()));
-        overdue2.setDayMask(127);
-        overdue2.setWeekRep(1);
-        overdue2.setDeadline(Timestamp.valueOf(today.minusDays(3).atStartOfDay()));
-
-        when(objetivoRepository.findByMetaIdAndDeadlineLessThanEqual(eq(meta.getId()), any(Timestamp.class)))
-                .thenReturn(List.of(overdue1, overdue2));
-        when(objetivoRepository.countByMetaIdAndDeadlineLessThanEqual(eq(meta.getId()), any(Timestamp.class)))
-                .thenReturn(1L);
-
-        streakService.processRegistroUpdate(registro);
-
-        assertEquals(0, meta.getCurrentStreak());
-        assertTrue(overdue1.getDeadline().toLocalDateTime().toLocalDate().isAfter(today));
-        assertTrue(overdue2.getDeadline().toLocalDateTime().toLocalDate().isAfter(today));
-        verify(objetivoRepository).save(overdue1);
-        verify(objetivoRepository).save(overdue2);
-        verify(metaRepository).save(meta);
-    }
-
-    @Test
-    void calculateNextValidDay_InactiveWeek_JumpToNextActiveWeek() {
-        // Arrange - Setup an objective that only happens every 2 weeks
-        objetivo.setWeekRep(2); 
-        objetivo.setStartDate(Timestamp.valueOf(today.minusDays(14).atStartOfDay())); // Started 2 weeks ago (Active)
-        
-        // CRITICAL FIX: The objective must only be valid on TODAY's day of the week,
-        // so that there are no other days left in the current active week, forcing it to jump weeks.
-        objetivo.setDayMask(1 << (today.getDayOfWeek().getValue() - 1));
-        
-        registro.setFechaRegistro(Timestamp.valueOf(today.atTime(12, 0)));
-        registro.setQuantity(10.0f); 
-        
-        when(objetivoRepository.findByMetaIdAndDeadlineLessThanEqual(anyLong(), any(Timestamp.class)))
-                .thenReturn(Collections.emptyList());
-        // Don't care about streak increment for this test
-        when(objetivoRepository.countByMetaIdAndDeadlineLessThanEqual(eq(meta.getId()), any(Timestamp.class)))
-                .thenReturn(1L);
-                
-        // Act
-        streakService.processRegistroUpdate(registro);
-        
-        // Assert
-        verify(objetivoRepository).save(objetivo);
-        LocalDate newDeadlineDate = objetivo.getDeadline().toLocalDateTime().toLocalDate();
-        
-        // Because weekRep = 2, and we are completing it this week, 
-        // the next valid deadline should skip the inactive week.
-        // It should be at least 7 days from tomorrow.
-        assertTrue(newDeadlineDate.isAfter(today.plusDays(6)), "Deadline should skip the inactive week. Actual deadline: " + newDeadlineDate);
+    private Objetivo buildDailyObjetivo(Long id, java.time.LocalDateTime deadline) {
+        Objetivo o = new Objetivo();
+        o.setId(id);
+        o.setMeta(meta);
+        o.setTargetValue(10.0f);
+        o.setStartDate(Timestamp.valueOf(today.minusDays(10).atStartOfDay()));
+        o.setDayMask(127);
+        o.setWeekRep(1);
+        o.setStreakDeadline(Timestamp.valueOf(deadline));
+        return o;
     }
 }

@@ -37,7 +37,7 @@ public class ObjetivoLightControllerTest extends TestBase {
         odto.setNombre("Obj 1");
         odto.setUnit("km");
         odto.setMetaId(metaId);
-        odto.setDeadline("2026-01-01 00:00:00");
+        odto.setStreakDeadline("2026-01-01 00:00:00");
         String createObjResp = mockMvc.perform(post("/objetivos")
                         .header("Authorization", "Bearer " + tokenA)
                         .contentType(MediaType.APPLICATION_JSON)
